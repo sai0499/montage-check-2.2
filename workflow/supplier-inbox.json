@@ -1,0 +1,175 @@
+{
+  "id": "MontageInboundV21",
+  "name": "Solarbau24 · Lieferantenpostfach",
+  "active": false,
+  "nodes": [
+    {
+      "id": "19971e03-4cb8-4cfe-8425-cfbf1da0acce",
+      "name": "E-Mail empfangen",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "0d26621c-268d-405a-854f-0d84c7a3b848",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "solarbau24-inbox",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "name": "Extraktion",
+      "id": "4f082f38-679e-4070-a9c9-79b16af92d66",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        230,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8770/api/extract",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.body }}",
+        "options": {
+          "timeout": 75000
+        }
+      }
+    },
+    {
+      "id": "70cfeef3-18f1-4276-abf9-63921dd9971c",
+      "name": "PDS Bestellung",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "url": "={{ 'http://127.0.0.1:8772/orders/' + encodeURIComponent($json.candidates?.order || 'unbekannt') }}",
+        "options": {
+          "timeout": 8000
+        }
+      },
+      "position": [
+        460,
+        0
+      ]
+    },
+    {
+      "id": "68b7a7f1-0912-4209-9e18-d66b3dac5717",
+      "name": "Pipedrive Projekt",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "url": "={{ 'http://127.0.0.1:8771/projects/' + encodeURIComponent($json.record?.projectId || 'unbekannt') }}",
+        "options": {
+          "timeout": 8000
+        }
+      },
+      "position": [
+        690,
+        0
+      ]
+    },
+    {
+      "name": "Materialbedarf prüfen",
+      "id": "0daadf39-ed04-4a27-9b5d-0861256de115",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        920,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8770/api/decide",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { extraction: $('Extraktion').first().json, erp: $('PDS Bestellung').first().json, crm: $json, execution: $execution.id } }}",
+        "options": {
+          "timeout": 75000
+        }
+      }
+    },
+    {
+      "name": "Ergebnis zurückgeben",
+      "id": "69978afc-df11-43e8-a3f4-7a8a7b04c119",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1150,
+        0
+      ],
+      "parameters": {
+        "respondWith": "firstIncomingItem",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "E-Mail empfangen": {
+      "main": [
+        [
+          {
+            "node": "Extraktion",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extraktion": {
+      "main": [
+        [
+          {
+            "node": "PDS Bestellung",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PDS Bestellung": {
+      "main": [
+        [
+          {
+            "node": "Pipedrive Projekt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pipedrive Projekt": {
+      "main": [
+        [
+          {
+            "node": "Materialbedarf prüfen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Materialbedarf prüfen": {
+      "main": [
+        [
+          {
+            "node": "Ergebnis zurückgeben",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "all",
+    "saveDataErrorExecution": "all"
+  },
+  "versionId": "81cb443e-b684-40e5-8ff3-c433cc40c847",
+  "pinData": {},
+  "tags": []
+}

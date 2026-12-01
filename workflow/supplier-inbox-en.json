@@ -1,0 +1,175 @@
+{
+  "id": "MontageInboxEN22",
+  "name": "Solarbau24 · Supplier inbox",
+  "active": false,
+  "nodes": [
+    {
+      "id": "eef70a16-98f3-404f-b4ad-0420dd5b562c",
+      "name": "Receive email",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "90c75c6b-5044-47de-8af4-9b0f7e749cf8",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "solarbau24-inbox-en",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "name": "Extract delivery lots",
+      "id": "c6258c86-ab94-4880-8e79-d346d9c5bfc4",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        230,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8770/api/extract",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.body }}",
+        "options": {
+          "timeout": 75000
+        }
+      }
+    },
+    {
+      "id": "c5297eab-ce40-405c-b5cf-6fd8754b319b",
+      "name": "Read PDS order",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "url": "={{ 'http://127.0.0.1:8772/orders/' + encodeURIComponent($json.candidates?.order || 'unbekannt') }}",
+        "options": {
+          "timeout": 8000
+        }
+      },
+      "position": [
+        460,
+        0
+      ]
+    },
+    {
+      "id": "412a217d-ade1-4857-b111-4782e1470357",
+      "name": "Read Pipedrive project",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "url": "={{ 'http://127.0.0.1:8771/projects/' + encodeURIComponent($json.record?.projectId || 'unbekannt') }}",
+        "options": {
+          "timeout": 8000
+        }
+      },
+      "position": [
+        690,
+        0
+      ]
+    },
+    {
+      "name": "Check material availability",
+      "id": "f89a378c-7c2e-4b25-b24c-abd1ea8b972c",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        920,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8770/api/decide",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { extraction: $('Extract delivery lots').first().json, erp: $('Read PDS order').first().json, crm: $json, execution: $execution.id } }}",
+        "options": {
+          "timeout": 75000
+        }
+      }
+    },
+    {
+      "name": "Return decision",
+      "id": "b16f355e-1cdd-4f6f-8bd7-df6fd89a1bb8",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1150,
+        0
+      ],
+      "parameters": {
+        "respondWith": "firstIncomingItem",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Receive email": {
+      "main": [
+        [
+          {
+            "node": "Extract delivery lots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract delivery lots": {
+      "main": [
+        [
+          {
+            "node": "Read PDS order",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read PDS order": {
+      "main": [
+        [
+          {
+            "node": "Read Pipedrive project",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Pipedrive project": {
+      "main": [
+        [
+          {
+            "node": "Check material availability",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check material availability": {
+      "main": [
+        [
+          {
+            "node": "Return decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "all",
+    "saveDataErrorExecution": "all"
+  },
+  "versionId": "e1435a21-5c19-424e-9482-47d324d1a854",
+  "pinData": {},
+  "tags": []
+}

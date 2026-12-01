@@ -1,0 +1,26 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import http from "node:http";
+import {once} from "node:events";
+import {mkdtempSync,rmSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {scenarios,localCandidates} from "../src/domain.mjs";
+import {createApp} from "../src/server.mjs";
+import {loopbackURL} from "../src/model.mjs";
+const split=scenarios[0].text;
+async function listen(server){server.listen(0,"127.0.0.1");await once(server,"listening");return "http://127.0.0.1:"+server.address().port;}
+const close=server=>new Promise(resolve=>server.close(resolve));
+async function start(t,opts={}){const s=createApp({dbPath:":memory:",...opts});const url=await listen(s);t.after(()=>close(s));return url;}
+async function req(url,path,body,headers={}){const res=await fetch(url+path,{method:"POST",headers:{"Content-Type":"application/json",...headers},body:JSON.stringify(body)});return [res.status,await res.json()];}
+test("Local normal entry serves UI and explicit execution settings",async t=>{const url=await start(t);assert.match(await (await fetch(url)).text(),/data-runtime="server"/);assert.deepEqual(await (await fetch(url+"/api/config")).json(),{model:false,route:"direct"});});
+test("Duplicate concurrent checks resolve to one record and stable review",async t=>{const url=await start(t);const payload={text:split,mode:"rules"};const records=await Promise.all(Array.from({length:6},()=>req(url,"/api/check",payload)));assert.ok(records.every(([s,r])=>s===200&&r.id===records[0][1].id));const body={id:records[0][1].id};const first=await req(url,"/api/review",body),again=await req(url,"/api/review",body);assert.ok(first[1].reviewed);assert.equal(first[1].reviewed,again[1].reviewed);});
+test("Changed supplier text gets a new unreviewed decision",async t=>{const url=await start(t);const a=await req(url,"/api/check",{text:split,mode:"rules"});await req(url,"/api/review",{id:a[1].id});const b=await req(url,"/api/check",{text:scenarios[1].text,mode:"rules"});assert.notEqual(a[1].id,b[1].id);assert.equal(b[1].reviewed,null);assert.equal((await req(url,"/api/review",{id:b[1].id}))[0],409);});
+test("Reviewed rows survive closing and reopening SQLite",async()=>{const folder=mkdtempSync(join(tmpdir(),"montage-"));let srv;try{const dbPath=join(folder,"checks.sqlite");const payload={text:split,mode:"rules"};srv=createApp({dbPath});let url=await listen(srv);const [,a]=await req(url,"/api/check",payload);const [,review]=await req(url,"/api/review",{id:a.id});await close(srv);srv=createApp({dbPath});url=await listen(srv);const [,b]=await req(url,"/api/check",payload);assert.equal(b.id,a.id);assert.equal(b.reviewed,review.reviewed);}finally{if(srv?.listening)await close(srv);rmSync(folder,{recursive:true,force:true});}});
+test("Bad requests, missing records and unmapped modes receive errors",async t=>{const url=await start(t);for(const p of [{text:"",mode:"rules"},{text:split,mode:"bad"},{text:split,mode:"model"},null])assert.equal((await req(url,"/api/check",p))[0],400);assert.equal((await req(url,"/api/review",{id:"none"}))[0],404);assert.equal((await req(url,"/api/check",{},{Origin:"https://example.invalid"}))[0],403);assert.equal((await req(url,"/api/check",{},{ "Content-Type":"text/plain"}))[0],415);assert.equal((await req(url,"/api/check",{text:"x".repeat(33000),mode:"rules"}))[0],413);});
+test("Only loopback service addresses are configurable",()=>{for(const url of ["https://external.invalid","http://me:you@localhost","http://example.test"])assert.throws(()=>loopbackURL(url));});
+test("A workflow failure is visible and cannot become a successful check",async t=>{const unavailable=http.createServer((q,s)=>{s.writeHead(500).end();});const u=await listen(unavailable);t.after(()=>close(unavailable));const url=await start(t,{workflowURL:u});assert.equal((await req(url,"/api/check",{text:split,mode:"rules"}))[0],502);});
+test("Workflow cannot return a fabricated success record",async t=>{const remote=http.createServer((q,s)=>s.end('{"id":"made-up"}'));const u=await listen(remote);t.after(()=>close(remote));const url=await start(t,{workflowURL:u});assert.equal((await req(url,"/api/check",{text:split,mode:"rules"}))[0],502);});
+test("Malformed live-model payload yields human review",async t=>{const model=http.createServer((q,s)=>s.end('{"choices":[{"message":{"content":"oops"}}]}'));const m=await listen(model);t.after(()=>close(model));const url=await start(t,{modelURL:m});const [s,r]=await req(url,"/api/check",{text:split,mode:"model"});assert.equal(s,200);assert.equal(r.result.status,"review");});
+test("An unavailable model returns an explicit dependency failure",async t=>{const model=http.createServer((q,s)=>s.writeHead(503).end());const m=await listen(model);t.after(()=>close(model));const url=await start(t,{modelURL:m});assert.equal((await req(url,"/api/check",{text:split,mode:"model"}))[0],503);});
+test("Forged candidates at workflow boundary fail evidence verification",async t=>{const url=await start(t);const c=localCandidates(split);c.deliveries[1].qty=99;const [,r]=await req(url,"/api/decide",{text:split,mode:"rules",candidates:c});assert.equal(r.result.status,"review");});

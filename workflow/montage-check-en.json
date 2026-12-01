@@ -1,0 +1,121 @@
+{
+  "id": "MontageCheckEN22",
+  "name": "Montage-Check · Check delivery promise",
+  "active": false,
+  "nodes": [
+    {
+      "id": "51bdf2dd-8f4e-4de3-800a-316a2014013b",
+      "name": "Receive check",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "0281fed3-27c6-4e58-a94f-0959ce8d9273",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "montage-check-en",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "name": "Extract delivery lots",
+      "id": "a3d3b80f-2f36-4925-8b57-d704f6c8c70d",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8765/api/extract",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.body }}",
+        "options": {
+          "timeout": 75000
+        }
+      }
+    },
+    {
+      "name": "Verify evidence and requirements",
+      "id": "ca8001ba-9145-4e03-aa21-58f702ea5e9c",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8765/api/decide",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json }}",
+        "options": {
+          "timeout": 75000
+        }
+      }
+    },
+    {
+      "name": "Return check",
+      "id": "a0807cbb-a184-46f7-ac3f-43541c738d42",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        720,
+        0
+      ],
+      "parameters": {
+        "respondWith": "firstIncomingItem",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Receive check": {
+      "main": [
+        [
+          {
+            "node": "Extract delivery lots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract delivery lots": {
+      "main": [
+        [
+          {
+            "node": "Verify evidence and requirements",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify evidence and requirements": {
+      "main": [
+        [
+          {
+            "node": "Return check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none"
+  },
+  "versionId": "0b4f6931-0486-4019-828d-bc9851407b89",
+  "pinData": {},
+  "tags": []
+}

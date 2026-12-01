@@ -1,0 +1,121 @@
+{
+  "id": "MontageCheckDemo1",
+  "name": "Montage-Check · Lieferzusage prüfen",
+  "active": false,
+  "nodes": [
+    {
+      "id": "d265df08-b480-4c06-ab6b-9ffea3b1a99c",
+      "name": "Prüfung empfangen",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "173a54b7-14a2-42de-aa24-6137b7f4c302",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "montage-check",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "name": "Lieferpositionen extrahieren",
+      "id": "30143f73-e376-432a-abd1-c0fe16094f3c",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8765/api/extract",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.body }}",
+        "options": {
+          "timeout": 75000
+        }
+      }
+    },
+    {
+      "name": "Belege und Bedarf prüfen",
+      "id": "f5ccc6fc-d98c-49cc-a4d8-6ee1540104db",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8765/api/decide",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json }}",
+        "options": {
+          "timeout": 75000
+        }
+      }
+    },
+    {
+      "name": "Prüfung zurückgeben",
+      "id": "84e58c22-e73b-4062-a04c-8653c508d7bf",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        720,
+        0
+      ],
+      "parameters": {
+        "respondWith": "firstIncomingItem",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Prüfung empfangen": {
+      "main": [
+        [
+          {
+            "node": "Lieferpositionen extrahieren",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lieferpositionen extrahieren": {
+      "main": [
+        [
+          {
+            "node": "Belege und Bedarf prüfen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Belege und Bedarf prüfen": {
+      "main": [
+        [
+          {
+            "node": "Prüfung zurückgeben",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none"
+  },
+  "versionId": "2cda6e37-3aaa-46fd-ac4b-5ececd11a53e",
+  "pinData": {},
+  "tags": []
+}
